@@ -8,6 +8,8 @@ Model specs are ``<backend>:<model id>[@<option>]``, for example::
     nemo:nvidia/parakeet-tdt-0.6b-v3
     nemo:nvidia/canary-1b-v2
     voxtral:mistralai/Voxtral-Mini-3B-2507
+    pipe:FluidVoice-Labs/fluid-speech-pro   (any Transformers ASR pipeline model)
+    qwen3asr:Qwen/Qwen3-ASR-1.7B           (Qwen3-ASR and fine-tunes such as Reson8/Rumble-2-Flash)
 
 All models decode greedily (beam 1), German, transcription task, no timestamps, no prompt.
 """
@@ -127,6 +129,63 @@ class Voxtral(ASRModel):
         return [t.strip() for t in self.processor.batch_decode(new, skip_special_tokens=True)]
 
 
+class HFPipeline(ASRModel):
+    """Any model that ``transformers.pipeline("automatic-speech-recognition")`` can load, e.g. Parakeet TDT
+    post-trains published in Transformers format. These pick the language themselves (no prompt)."""
+
+    def __init__(self, model_id: str, processor_from: str = ""):
+        import torch
+        import transformers
+        from transformers import AutoConfig, AutoFeatureExtractor, AutoTokenizer, GenerationConfig, pipeline
+
+        self.name = f"pipe:{model_id}"
+        cuda = torch.cuda.is_available()
+        dtype = torch.float16 if cuda else torch.float32
+        model, kw = model_id, {}
+        if processor_from:
+            # The repo ships weights and config only (it targets its own runtime). Take the preprocessing,
+            # vocabulary and decoding settings from a repo of the same architecture.
+            arch = AutoConfig.from_pretrained(model_id).architectures[0]  # e.g. ParakeetForTDT
+            model = getattr(transformers, arch).from_pretrained(model_id, dtype=dtype)
+            model.generation_config = GenerationConfig.from_pretrained(processor_from)
+            kw = {"feature_extractor": AutoFeatureExtractor.from_pretrained(processor_from),
+                  "tokenizer": AutoTokenizer.from_pretrained(processor_from)}
+        self.pipe = pipeline("automatic-speech-recognition", model=model, device=0 if cuda else -1,
+                             dtype=dtype, **kw)
+
+    def transcribe(self, audios):
+        audios = [np.pad(a, (0, max(0, SR - len(a)))) for a in audios]
+        outs = self.pipe([{"raw": a, "sampling_rate": SR} for a in audios], batch_size=len(audios))
+        return [o["text"].strip() for o in outs]
+
+
+class Qwen3ASR(ASRModel):
+    """Qwen3-ASR and models built on it (e.g. Reson8 Rumble-2-Flash), told the language explicitly."""
+
+    def __init__(self, model_id: str):
+        import torch
+        from transformers import AutoProcessor, Qwen3ASRForConditionalGeneration
+
+        self.name = f"qwen3asr:{model_id}"
+        cuda = torch.cuda.is_available()
+        self.dtype = torch.float16 if cuda else torch.float32  # T4 has no bf16
+        self.processor = AutoProcessor.from_pretrained(model_id)
+        self.model = Qwen3ASRForConditionalGeneration.from_pretrained(model_id, dtype=self.dtype).to(
+            "cuda" if cuda else "cpu").eval()
+
+    def _one(self, audio):
+        import torch
+
+        inputs = self.processor.apply_transcription_request(audio=audio, language="German", return_tensors="pt")
+        inputs = inputs.to(self.model.device, dtype=self.dtype)
+        with torch.inference_mode():
+            out = self.model.generate(**inputs, max_new_tokens=440, do_sample=False)
+        return self.processor.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+
+    def transcribe(self, audios):
+        return [self._one(a).strip() for a in audios]
+
+
 def load_model(spec: str) -> ASRModel:
     backend, _, rest = spec.partition(":")
     model_id, _, opt = rest.partition("@")
@@ -138,6 +197,10 @@ def load_model(spec: str) -> ASRModel:
         return NeMoASR(model_id)
     if backend == "voxtral":
         return Voxtral(model_id)
+    if backend == "pipe":  # pipe:<model>[@<repo to take the feature extractor from>]
+        return HFPipeline(model_id, opt)
+    if backend == "qwen3asr":
+        return Qwen3ASR(model_id)
     raise ValueError(f"unknown backend in {spec!r}")
 
 

@@ -17,8 +17,10 @@ only**, and writes every raw hypothesis to disk, so any number here can be check
 | 2 | [Whisper backends](notebooks/02_whisper_backends.ipynb) | Same checkpoint, six runtimes: how much latency is left on the table? | ~40 min / model |
 | 3 | [Small LLMs for a voice agent](notebooks/03_llm_voice_agent_latency.ipynb) | Which small LLM answers a German caller fast enough, calls the right tool, and punctuates German without rewriting it? | ~2.5 h |
 | 4 | [Mid-size and 27B LLMs, long context](notebooks/04_midsize_llms_and_long_context.ipynb) | On two free T4s: how do Gemma-4 26B-A4B / 31B, Qwen3.6 27B / 35B-A3B, Qwen3.8-27B and Nemotron-3-Nano 30B-A3B compare; what does each bit of quantisation cost; how does turn latency grow from 2K to 32K tokens of context; which speculative decoding helps? | ~10 h (Kaggle T4 x2, resumable) |
+| 5 | [New open ASR models, Nov 2026](notebooks/05_new_asr_models_nov2026.ipynb) | Do this autumn's Parakeet post-trains (Parakeet Ultra, Fluid Speech Pro) and Rumble-2-Flash keep their gains on German phone audio, and do they hallucinate on noise? | ~1.5 h |
+| 6 | [Tiny TTS reading structured data](notebooks/06_tiny_tts_structured_data.ipynb) | Can 4.5M–82M-parameter TTS models (Underdog Woof, Kitten TTS 2 Mini, tiny-voca, Kokoro) read phone numbers, times and prices so that an ASR hears them right, in English and German? | ~1 h |
 
-Open in Colab: [1](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/01_asr_accuracy_and_hallucination.ipynb) · [2](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/02_whisper_backends.ipynb) · [3](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/03_llm_voice_agent_latency.ipynb). Notebook 4 needs two GPUs: on Kaggle, *File → Import Notebook → GitHub* and pick *GPU T4 x2*.
+Open in Colab: [1](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/01_asr_accuracy_and_hallucination.ipynb) · [2](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/02_whisper_backends.ipynb) · [3](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/03_llm_voice_agent_latency.ipynb) · [5](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/05_new_asr_models_nov2026.ipynb) · [6](https://colab.research.google.com/github/hannan72/voice-agent-bench/blob/main/notebooks/06_tiny_tts_structured_data.ipynb). Notebook 4 needs two GPUs: on Kaggle, *File → Import Notebook → GitHub* and pick *GPU T4 x2*.
 
 ### 1 · Speech recognition on phone audio
 
@@ -99,6 +101,7 @@ python -m vab.whisper_backends --model openai/whisper-large-v3-turbo
 python -m vab.llm_latency --base-url http://localhost:8080/v1 --label "my server"   # any OpenAI-compatible server
 python -m vab.llm_quality --base-url http://localhost:8080/v1 --label "my server"
 python -m vab.llm_context --base-url http://localhost:8080/v1 --label "my server" --sizes 2048 8192 32768 --thinking low
+python -m vab.tts_eval --models woof:juno kitten:auto kokoro:af_heart --langs EN DE
 python -m vab.report
 ```
 
@@ -121,7 +124,9 @@ Every run writes `env.json` next to its results: GPU, driver, library versions, 
 ## Licences
 
 Code: MIT. Data is downloaded at run time from its owners and keeps its own licence: FLEURS (CC BY 4.0),
-Common Voice (CC0), ESC-50 (CC BY-NC 3.0, so the hallucination set is for non-commercial benchmarking).
+Common Voice (CC0), ESC-50 (CC BY-NC 3.0, so the hallucination set is for non-commercial benchmarking),
+Gradium TTS Hard Cases (CC BY 4.0). Models keep their own licences; Underdog Woof is non-commercial (audio by
+Underdog Woof, underdog.ai, used here for non-commercial benchmarking).
 
 ## Author
 

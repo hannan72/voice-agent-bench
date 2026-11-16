@@ -360,8 +360,101 @@ for f in sorted(Path("results/llm_failures").glob("*.json")) if Path("results/ll
  ("code", SAVE),
 ])
 
+newasr = nb([
+ ("markdown", """
+# 5 · This month's new open ASR models on German phone audio
+
+Three open speech-recognition models released or updated in autumn 2026 report better accuracy than
+NVIDIA's Parakeet-TDT 0.6B v3. All of them publish English and clean-speech numbers. This notebook puts them through the
+same German phone-line test as notebook 1:
+
+| Model | What it is | Licence |
+|---|---|---|
+| [moondream/parakeet-ultra](https://huggingface.co/moondream/parakeet-ultra) | Parakeet-TDT 0.6B v3, post-trained (25 languages) | CC BY 4.0 |
+| [FluidVoice-Labs/fluid-speech-pro](https://huggingface.co/FluidVoice-Labs/fluid-speech-pro) | built on Parakeet Ultra, #2 open model on the Open ASR Leaderboard at release | CC BY 4.0 |
+| [Reson8/Rumble-2-Flash](https://huggingface.co/reson8/rumble-2-flash) | 0.5B Qwen3-ASR-style model, 45 languages (gated: request access first) | Apache 2.0 |
+| baselines | `nvidia/parakeet-tdt-0.6b-v3`, `openai/whisper-large-v3-turbo` | CC BY 4.0, MIT |
+
+Same data, phone-line simulation, noise and scoring as notebook 1, plus the hallucination test on 1,606 no-speech clips.
+Parakeet Ultra ships weights for its own runtime (Photon). Here it runs in Transformers with the Parakeet v3
+preprocessing borrowed from Fluid Speech Pro, which is built on it, so its numbers can differ from the authors'.
+About 1.5 h on a T4.
+"""),
+ ("code", SETUP),
+ ("code", r'''
+%pip install -q -U "transformers>=5.22" silero-vad jiwer "nemo_toolkit[asr]"
+'''),
+ ("code", r'''
+NEW = ["pipe:FluidVoice-Labs/fluid-speech-pro", "pipe:moondream/parakeet-ultra@FluidVoice-Labs/fluid-speech-pro"]
+BASE = ["nemo:nvidia/parakeet-tdt-0.6b-v3", "hf:openai/whisper-large-v3-turbo"]
+# Rumble-2-Flash is gated: click "Agree and access" on its model page, then add an HF_TOKEN secret.
+try:
+    try:
+        from google.colab import userdata; os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")
+    except ImportError:
+        from kaggle_secrets import UserSecretsClient; os.environ["HF_TOKEN"] = UserSecretsClient().get_secret("HF_TOKEN")
+    NEW.append("qwen3asr:reson8/rumble-2-flash")
+except Exception as e:
+    print("no HF_TOKEN secret, skipping Rumble-2-Flash:", e)
+MODELS = " ".join(NEW + BASE)
+'''),
+ ("code", r'''
+!python -m vab.asr_accuracy --corpora fleurs_de cv17_de --limit 1000 --batch-size 16 --models $MODELS
+'''),
+ ("code", r'''
+!python -m vab.hallucination --vad --models $MODELS
+'''),
+ ("code", r'''
+!python -m vab.report --results results --out report
+from IPython.display import Markdown, display
+display(Markdown(open("report/RESULTS.md").read()))
+'''),
+ ("code", SAVE),
+])
+
+tts = nb([
+ ("markdown", """
+# 6 · Can a tiny TTS model read a phone number? English and German
+
+Several very small open text-to-speech models came out in November 2026. Their model cards all claim they read
+numbers, dates and codes well. This notebook checks that on the public [Gradium TTS Hard Cases](https://huggingface.co/datasets/gradium/tts-hard-sentences-202610)
+set (CC BY 4.0, 20 categories such as phone numbers, times, prices, order numbers), in English and German:
+
+| Model | Size | Languages | Licence |
+|---|---|---|---|
+| [Underdog Woof](https://huggingface.co/ConwayResearch/Underdog-Woof) | 40.6 MB, numpy on CPU | English | **non-commercial**: credit "Underdog Woof" |
+| [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini) | 82M, ONNX int8 on CPU | 16, incl. German | Apache 2.0 |
+| [tiny-voca](https://huggingface.co/n4ze3m/tiny-voca) | 4.5M | English | Apache 2.0 |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | 82M, the reference small open TTS | English (here) | Apache 2.0 |
+
+Protocol: synthesise each sentence, transcribe it with Whisper large-v3 (one fixed judge), normalise number words and
+symbols on both sides, and report word error rate and **numbers exact**, the share of sentences whose numbers all come
+through. Plus speed in × real time on the device each model uses. About 1 h on a Colab or Kaggle T4.
+"""),
+ ("code", SETUP),
+ ("code", r'''
+!apt-get -qq install -y espeak-ng > /dev/null
+%pip install -q -U "transformers>=5" jiwer text2num kittenml kokoro soundfile scipy
+%pip install -q git+https://github.com/n4ze3m/dizione git+https://github.com/n4ze3m/tiny-voca
+'''),
+ ("markdown", "Quick check (1 sentence per category, small judge, ~3 min), then the full run."),
+ ("code", r'''
+!python -m vab.tts_eval --models woof:juno kitten:auto kokoro:af_heart --limit 20 --judge openai/whisper-base --out results_smoke
+'''),
+ ("code", r'''
+!python -m vab.tts_eval --langs EN DE --models woof:juno woof:mira kitten:auto kokoro:af_heart tinyvoca:F2
+'''),
+ ("code", r'''
+!python -m vab.report --results results --out report
+from IPython.display import Markdown, display
+display(Markdown(open("report/RESULTS.md").read()))
+'''),
+ ("code", SAVE),
+])
+
 OUT.mkdir(parents=True, exist_ok=True)
 for name, n in [("01_asr_accuracy_and_hallucination.ipynb", asr), ("02_whisper_backends.ipynb", backends),
-                ("03_llm_voice_agent_latency.ipynb", llm), ("04_midsize_llms_and_long_context.ipynb", mid)]:
+                ("03_llm_voice_agent_latency.ipynb", llm), ("04_midsize_llms_and_long_context.ipynb", mid),
+                ("05_new_asr_models_nov2026.ipynb", newasr), ("06_tiny_tts_structured_data.ipynb", tts)]:
     (OUT / name).write_text(json.dumps(n, indent=1, ensure_ascii=False))
     print("wrote", OUT / name)
