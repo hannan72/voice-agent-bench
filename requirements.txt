@@ -1,0 +1,14 @@
+# Versions actually used are recorded per run in results/**/env.json
+torch>=2.8
+transformers>=5.0
+faster-whisper>=1.1
+nemo_toolkit[asr]>=2.4
+silero-vad>=5.1
+jiwer>=4.0
+soundfile
+scipy
+librosa
+huggingface_hub
+pyarrow
+requests
+matplotlib
