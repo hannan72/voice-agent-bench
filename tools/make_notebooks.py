@@ -30,10 +30,10 @@ SAVE = r'''
 PUSH_TO_HF = False
 HF_DATASET = "YOUR-HF-USER/voice-agent-bench-results"
 if PUSH_TO_HF:
-    try:
-        from google.colab import userdata; token = userdata.get("HF_TOKEN")
-    except ImportError:
+    if os.environ.get("KAGGLE_KERNEL_RUN_TYPE"):  # Kaggle images also ship google.colab, so check Kaggle first
         from kaggle_secrets import UserSecretsClient; token = UserSecretsClient().get_secret("HF_TOKEN")
+    else:
+        from google.colab import userdata; token = userdata.get("HF_TOKEN")
     from huggingface_hub import HfApi
     api = HfApi(token=token)
     api.create_repo(HF_DATASET, repo_type="dataset", exist_ok=True)
@@ -389,10 +389,10 @@ NEW = ["pipe:FluidVoice-Labs/fluid-speech-pro", "pipe:moondream/parakeet-ultra@F
 BASE = ["nemo:nvidia/parakeet-tdt-0.6b-v3", "hf:openai/whisper-large-v3-turbo"]
 # Rumble-2-Flash is gated: click "Agree and access" on its model page, then add an HF_TOKEN secret.
 try:
-    try:
-        from google.colab import userdata; os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")
-    except ImportError:
+    if os.environ.get("KAGGLE_KERNEL_RUN_TYPE"):  # Kaggle images also ship google.colab, so check Kaggle first
         from kaggle_secrets import UserSecretsClient; os.environ["HF_TOKEN"] = UserSecretsClient().get_secret("HF_TOKEN")
+    else:
+        from google.colab import userdata; os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")
     NEW.append("qwen3asr:reson8/rumble-2-flash")
 except Exception as e:
     print("no HF_TOKEN secret, skipping Rumble-2-Flash:", e)
@@ -434,8 +434,14 @@ through. Plus speed in × real time on the device each model uses. About 1 h on 
  ("code", SETUP),
  ("code", r'''
 !apt-get -qq install -y espeak-ng > /dev/null
-%pip install -q -U "transformers>=5" jiwer text2num kittenml kokoro soundfile scipy
+%pip install -q -U "transformers>=5" jiwer text2num soundfile scipy
+# One TTS package per line: a package that can't install on this Python only drops its own model (recorded as
+# "could not start"). Kokoro and Kitten need spaCy; take a prebuilt wheel so pip never compiles it from source.
+%pip install -q --prefer-binary --only-binary=spacy,thinc,blis "spacy>=3.8.14"
+%pip install -q --prefer-binary kittenml
+%pip install -q --prefer-binary kokoro
 %pip install -q git+https://github.com/n4ze3m/dizione git+https://github.com/n4ze3m/tiny-voca
+!python -c "import text_to_num, jiwer; print('scoring deps ok')"
 '''),
  ("markdown", "Quick check (1 sentence per category, small judge, ~3 min), then the full run."),
  ("code", r'''
