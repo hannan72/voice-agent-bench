@@ -6,3 +6,4 @@ llama-*/
 cudart-llama-*/
 server.log
 .ipynb_checkpoints/
+dist/
