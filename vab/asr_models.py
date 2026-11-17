@@ -89,9 +89,18 @@ class NeMoASR(ASRModel):
 
         self.name = f"nemo:{model_id}"
         self.model = _NeMo.from_pretrained(model_id).eval()
-        if torch.cuda.is_available():
-            self.model = self.model.cuda().half() if "canary" not in model_id else self.model.cuda()
         self.is_canary = "canary" in model_id
+        if not self.is_canary:
+            # The CUDA-graph greedy TDT/RNNT decoder hit "illegal memory access" on Kaggle T4s with batched long
+            # clips (and the crash takes the whole CUDA context down). Plain greedy decoding gives the same output.
+            from omegaconf import open_dict
+
+            dc = self.model.cfg.decoding
+            with open_dict(dc):
+                dc.greedy.use_cuda_graph_decoder = False
+            self.model.change_decoding_strategy(dc, verbose=False)
+        if torch.cuda.is_available():
+            self.model = self.model.cuda().half() if not self.is_canary else self.model.cuda()
 
     def transcribe(self, audios):
         import torch

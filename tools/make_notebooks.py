@@ -66,9 +66,10 @@ finishes, and re-running the cell skips finished combinations, so a disconnected
 '''),
  ("code", r'''
 # Full run. FLEURS: all 862 test utterances; Common Voice: a fixed seeded sample of 1,000.
-!python -m vab.asr_accuracy --corpora fleurs_de cv17_de --limit 1000 --batch-size 16 --models \
-    hf:openai/whisper-large-v3 hf:openai/whisper-large-v3-turbo hf:primeline/whisper-large-v3-turbo-german \
-    hf:openai/whisper-medium nemo:nvidia/parakeet-tdt-0.6b-v3 nemo:nvidia/canary-1b-v2
+# One process per model: a CUDA error in one model then only loses that model, and a re-run resumes.
+for m in ["hf:openai/whisper-large-v3", "hf:openai/whisper-large-v3-turbo", "hf:primeline/whisper-large-v3-turbo-german",
+          "hf:openai/whisper-medium", "nemo:nvidia/parakeet-tdt-0.6b-v3", "nemo:nvidia/canary-1b-v2"]:
+    !python -m vab.asr_accuracy --corpora fleurs_de cv17_de --limit 1000 --batch-size 16 --models {m}
 '''),
  ("code", r'''
 !python -m vab.hallucination --vad --models \
@@ -399,7 +400,9 @@ except Exception as e:
 MODELS = " ".join(NEW + BASE)
 '''),
  ("code", r'''
-!python -m vab.asr_accuracy --corpora fleurs_de cv17_de --limit 1000 --batch-size 16 --models $MODELS
+# One process per model: a CUDA error in one model then only loses that model, and a re-run resumes.
+for m in MODELS.split():
+    !python -m vab.asr_accuracy --corpora fleurs_de cv17_de --limit 1000 --batch-size 16 --models {m}
 '''),
  ("code", r'''
 !python -m vab.hallucination --vad --models $MODELS
