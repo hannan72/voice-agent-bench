@@ -436,12 +436,15 @@ through. Plus speed in × real time on the device each model uses. About 1 h on 
 !apt-get -qq install -y espeak-ng > /dev/null
 %pip install -q -U "transformers>=5" jiwer text2num soundfile scipy
 # One TTS package per line: a package that can't install on this Python only drops its own model (recorded as
-# "could not start"). Kokoro and Kitten need spaCy; take a prebuilt wheel so pip never compiles it from source.
-%pip install -q --prefer-binary --only-binary=spacy,thinc,blis "spacy>=3.8.14"
-%pip install -q --prefer-binary kittenml
-%pip install -q --prefer-binary kokoro
+# "could not start"). misaki 0.9.4 and kokoro 0.9.4 declare Python < 3.13 (Kaggle runs 3.13); without the flag pip
+# falls back to old releases (kittenml without Kitten 2, kokoro with a spaCy that has to be compiled). spaCy has
+# 3.13 wheels, so pin current versions and ignore the cap.
+%pip install -q --ignore-requires-python --only-binary=spacy,thinc,blis "spacy>=3.8.14" "misaki[en]==0.9.4"
+%pip install -q --ignore-requires-python "kittenml==0.9.8"
+%pip install -q --ignore-requires-python "kokoro==0.9.4"
 %pip install -q git+https://github.com/n4ze3m/dizione git+https://github.com/n4ze3m/tiny-voca
 !python -c "import text_to_num, jiwer; print('scoring deps ok')"
+!python -c "import importlib.metadata as m, sys; print(sys.version.split()[0], {p: m.version(p) for p in ['kittenml', 'kokoro', 'misaki', 'spacy'] if p in {d.metadata['Name'].lower() for d in m.distributions()}})"
 '''),
  ("markdown", "Quick check (1 sentence per category, small judge, ~3 min), then the full run."),
  ("code", r'''
