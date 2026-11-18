@@ -430,9 +430,12 @@ set (CC BY 4.0, 20 categories such as phone numbers, times, prices, order number
 | [tiny-voca](https://huggingface.co/n4ze3m/tiny-voca) | 4.5M | English | Apache 2.0 |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | 82M, the reference small open TTS | English (here) | Apache 2.0 |
 
-Protocol: synthesise each sentence, transcribe it with Whisper large-v3 (one fixed judge), normalise number words and
-symbols on both sides, and report word error rate and **numbers exact**, the share of sentences whose numbers all come
-through. Plus speed in × real time on the device each model uses. About 1 h on a Colab or Kaggle T4.
+Protocol: synthesise each sentence, transcribe it with Whisper large-v3 (one fixed judge), normalise both sides to what
+was said (number words, symbols, units, abbreviations, and dates and times however the judge writes them; where the
+text has several correct readings, such as 02/10/2026, the closest one counts), and report word error rate and
+**numbers exact**, the share of sentences whose numbers all come through. Plus speed in × real time on the device each
+model uses. About 1 h on a Colab or Kaggle T4. A saved run can be re-scored without audio:
+`python -m vab.tts_eval --rescore results/tts_eval/<gpu>`.
 """),
  ("code", SETUP),
  ("code", r'''
