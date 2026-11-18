@@ -177,7 +177,13 @@ class Qwen3ASR(ASRModel):
 
         self.name = f"qwen3asr:{model_id}"
         cuda = torch.cuda.is_available()
-        self.dtype = torch.float16 if cuda else torch.float32  # T4 has no bf16
+        # The weights are bf16. GPUs without native bf16 (T4) get fp32 rather than fp16, which can overflow in the
+        # Qwen3 decoder; at 0.5B parameters fp32 still fits easily.
+        try:
+            native_bf16 = cuda and torch.cuda.is_bf16_supported(including_emulation=False)
+        except TypeError:  # older torch without the argument
+            native_bf16 = cuda and torch.cuda.get_device_capability()[0] >= 8
+        self.dtype = torch.bfloat16 if native_bf16 else torch.float32
         self.processor = AutoProcessor.from_pretrained(model_id)
         self.model = Qwen3ASRForConditionalGeneration.from_pretrained(model_id, dtype=self.dtype).to(
             "cuda" if cuda else "cpu").eval()
@@ -189,7 +195,15 @@ class Qwen3ASR(ASRModel):
         inputs = inputs.to(self.model.device, dtype=self.dtype)
         with torch.inference_mode():
             out = self.model.generate(**inputs, max_new_tokens=440, do_sample=False)
-        return self.processor.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+        new = out[:, inputs["input_ids"].shape[1]:]
+        text = None
+        try:  # the model card's call: text only, without the language tag
+            text = self.processor.decode(new, return_format="transcription_only")
+        except (TypeError, ValueError):
+            pass
+        if not isinstance(text, list):  # older processor: plain decode
+            text = self.processor.batch_decode(new, skip_special_tokens=True)
+        return text[0]
 
     def transcribe(self, audios):
         return [self._one(a).strip() for a in audios]

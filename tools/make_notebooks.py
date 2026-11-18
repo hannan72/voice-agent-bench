@@ -373,12 +373,14 @@ same German phone-line test as notebook 1:
 |---|---|---|
 | [moondream/parakeet-ultra](https://huggingface.co/moondream/parakeet-ultra) | Parakeet-TDT 0.6B v3, post-trained (25 languages) | CC BY 4.0 |
 | [FluidVoice-Labs/fluid-speech-pro](https://huggingface.co/FluidVoice-Labs/fluid-speech-pro) | built on Parakeet Ultra, #2 open model on the Open ASR Leaderboard at release | CC BY 4.0 |
-| [Reson8/Rumble-2-Flash](https://huggingface.co/reson8/rumble-2-flash) | 0.5B Qwen3-ASR-style model, 45 languages (gated: request access first) | Apache 2.0 |
+| [Reson8/Rumble-2-Flash](https://huggingface.co/Reson8/Rumble-2-Flash) | 0.5B Qwen3-ASR-style model, 45 languages | Apache 2.0 |
 | baselines | `nvidia/parakeet-tdt-0.6b-v3`, `openai/whisper-large-v3-turbo` | CC BY 4.0, MIT |
 
 Same data, phone-line simulation, noise and scoring as notebook 1, plus the hallucination test on 1,606 no-speech clips.
 Parakeet Ultra ships weights for its own runtime (Photon). Here it runs in Transformers with the Parakeet v3
 preprocessing borrowed from Fluid Speech Pro, which is built on it, so its numbers can differ from the authors'.
+Rumble-2-Flash ships bf16 weights, which the T4 can't run natively, so it runs in fp32 there: its accuracy is
+comparable, its speed on the T4 is not.
 About 1.5 h on a T4.
 """),
  ("code", SETUP),
@@ -386,18 +388,13 @@ About 1.5 h on a T4.
 %pip install -q -U "transformers>=5.22" silero-vad jiwer "nemo_toolkit[asr]"
 '''),
  ("code", r'''
-NEW = ["pipe:FluidVoice-Labs/fluid-speech-pro", "pipe:moondream/parakeet-ultra@FluidVoice-Labs/fluid-speech-pro"]
+NEW = ["pipe:FluidVoice-Labs/fluid-speech-pro", "pipe:moondream/parakeet-ultra@FluidVoice-Labs/fluid-speech-pro",
+       "qwen3asr:Reson8/Rumble-2-Flash"]
 BASE = ["nemo:nvidia/parakeet-tdt-0.6b-v3", "hf:openai/whisper-large-v3-turbo"]
-# Rumble-2-Flash is gated: click "Agree and access" on its model page, then add an HF_TOKEN secret.
-try:
-    if os.environ.get("KAGGLE_KERNEL_RUN_TYPE"):  # Kaggle images also ship google.colab, so check Kaggle first
-        from kaggle_secrets import UserSecretsClient; os.environ["HF_TOKEN"] = UserSecretsClient().get_secret("HF_TOKEN")
-    else:
-        from google.colab import userdata; os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")
-    NEW.append("qwen3asr:reson8/rumble-2-flash")
-except Exception as e:
-    print("no HF_TOKEN secret, skipping Rumble-2-Flash:", e)
-MODELS = " ".join(NEW + BASE)
+# To add one model to an earlier run, list it here: results are saved per model, so the two runs' result folders
+# can be merged afterwards.
+ONLY = []
+MODELS = " ".join(ONLY or NEW + BASE)
 '''),
  ("code", r'''
 # One process per model: a CUDA error in one model then only loses that model, and a re-run resumes.
